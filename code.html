@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comparador de Vuelos Sudamérica - Italia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        .notification-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background-color: #ef4444;
+            color: white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+        .flight-card {
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .flight-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        .chart-container {
+            height: 300px;
+            position: relative;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">✈️ Buscador de Vuelos Económicos</h1>
+                <p class="text-gray-600">Comparando precios Chile, Uruguay, Argentina → Italia</p>
+            </div>
+            <div class="relative">
+                <button id="notificationBtn" class="p-2 rounded-full bg-white shadow-md relative">
+                    <i class="fas fa-bell text-gray-700"></i>
+                    <span id="notificationCount" class="notification-badge hidden">0</span>
+                </button>
+                <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-64 bg-white rounded-md shadow-lg z-10">
+                    <div class="p-2 border-b">
+                        <p class="font-semibold">Notificaciones</p>
+                    </div>
+                    <div id="notificationList" class="max-h-60 overflow-y-auto"></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Search Controls -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">Fechas de Viaje</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Ida (15-30 Enero)</label>
+                    <input type="date" id="departureDate" class="w-full p-2 border rounded-md" min="2025-01-15" max="2025-01-30" value="2025-01-20">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Regreso (14-30 Febrero)</label>
+                    <input type="date" id="returnDate" class="w-full p-2 border rounded-md" min="2025-02-14" max="2025-02-30" value="2025-02-20">
+                </div>
+            </div>
+            <button id="searchBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md w-full">
+                Buscar Vuelos
+            </button>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading" class="hidden text-center py-10">
+            <div class="inline-block">
+                <i class="fas fa-plane-departure text-blue-500 text-4xl mb-4"></i>
+                <p class="text-gray-700 font-medium">Buscando las mejores ofertas...</p>
+                <p class="text-sm text-gray-500 mt-1">Comparando precios entre múltiples aerolíneas</p>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results" class="hidden">
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold mb-4 text-gray-800">Resultados por Ruta</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Chile-Italia -->
+                    <div class="bg-white rounded-lg shadow overflow-hidden">
+                        <div class="bg-blue-600 text-white px-4 py-3">
+                            <h3 class="font-semibold">Chile → Italia</h3>
+                        </div>
+                        <div id="chileResults" class="p-4">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+                    <!-- Uruguay-Italia -->
+                    <div class="bg-white rounded-lg shadow overflow-hidden">
+                        <div class="bg-blue-600 text-white px-4 py-3">
+                            <h3 class="font-semibold">Uruguay → Italia</h3>
+                        </div>
+                        <div id="uruguayResults" class="p-4">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+                    <!-- Argentina-Italia -->
+                    <div class="bg-white rounded-lg shadow overflow-hidden">
+                        <div class="bg-blue-600 text-white px-4 py-3">
+                            <h3 class="font-semibold">Argentina → Italia</h3>
+                        </div>
+                        <div id="argentinaResults" class="p-4">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Price Trends -->
+            <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+                <h2 class="text-xl font-semibold mb-4">Tendencias de Precios</h2>
+                <div class="chart-container">
+                    <canvas id="priceChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Best Deals -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold mb-4">Mejores Ofertas Encontradas</h2>
+                <div id="bestDeals" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Filled by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // Datos simulados
+        const flightsData = {
+            chile: [],
+            uruguay: [],
+            argentina: []
+        };
+
+        let bestPrices = {
+            chile: null,
+            uruguay: null,
+            argentina: null
+        };
+
+        let notifications = [];
+        let priceChart = null;
+
+        // Elementos del DOM
+        const domElements = {
+            loading: document.getElementById('loading'),
+            results: document.getElementById('results'),
+            chileResults: document.getElementById('chileResults'),
+            uruguayResults: document.getElementById('uruguayResults'),
+            argentinaResults: document.getElementById('argentinaResults'),
+            bestDeals: document.getElementById('bestDeals'),
+            searchBtn: document.getElementById('searchBtn'),
+            departureDate: document.getElementById('departureDate'),
+            returnDate: document.getElementById('returnDate'),
+            notificationBtn: document.getElementById('notificationBtn'),
+            notificationDropdown: document.getElementById('notificationDropdown'),
+            notificationList: document.getElementById('notificationList'),
+            notificationCount: document.getElementById('notificationCount')
+        };
+
+        // Aerolíneas disponibles
+        const airlines = [
+            { name: "LATAM", logo: "latam", color: "#1A237E" },
+            { name: "Sky Airline", logo: "sky", color: "#0D47A1" },
+            { name: "Aerolíneas Argentinas", logo: "argentinas", color: "#6A1B9A" },
+            { name: "KLM", logo: "klm", color: "#01579B" },
+            { name: "Air Europa", logo: "air-europa", color: "#006064" },
+            { name: "Iberia", logo: "iberia", color: "#D32F2F" },
+            { name: "Alitalia", logo: "alitalia", color: "#2E7D32" }
+        ];
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', function() {
+            setupEventListeners();
+            initializeDateInputs();
+            simulateInitialSearch();
+        });
+
+        function setupEventListeners() {
+            domElements.searchBtn.addEventListener('click', startSearch);
+            domElements.notificationBtn.addEventListener('click', toggleNotifications);
+            
+            // Cerrar notificaciones al hacer clic fuera
+            document.addEventListener('click', function(e) {
+                if (!domElements.notificationBtn.contains(e.target) && 
+                    !domElements.notificationDropdown.contains(e.target)) {
+                    domElements.notificationDropdown.classList.add('hidden');
+                }
+            });
+        }
+
+        function initializeDateInputs() {
+            // Fechas predeterminadas
+            domElements.departureDate.value = '2025-01-20';
+            domElements.returnDate.value = '2025-02-20';
+        }
+
+        function simulateInitialSearch() {
+            startSearch();
+            
+            // Simular actualizaciones de precios cada 12 horas (43200000 ms)
+            setInterval(() => {
+                if (!domElements.loading.classList.contains('hidden')) return;
+                checkForPriceUpdates();
+            }, 43200000);
+            
+            // Ejecutar la primera verificación ahora
+            checkForPriceUpdates();
+        }
+
+        function startSearch() {
+            domElements.loading.classList.remove('hidden');
+            domElements.results.classList.add('hidden');
+            
+            setTimeout(() => {
+                generateFlightData();
+                displayResults();
+                domElements.loading.classList.add('hidden');
+                domElements.results.classList.remove('hidden');
+            }, 1500);
+        }
+
+        function generateFlightData() {
+            const departureDate = new Date(domElements.departureDate.value);
+            const returnDate = new Date(domElements.returnDate.value);
+            
+            // Generar datos para Chile-Italia
+            flightsData.chile = generateFlightsForRoute('Santiago (SCL)', 'Roma (FCO)', 800, 1500, departureDate, returnDate);
+            
+            // Generar datos para Uruguay-Italia
+            flightsData.uruguay = generateFlightsForRoute('Montevideo (MVD)', 'Milán (MXP)', 900, 1600, departureDate, returnDate);
+            
+            // Generar datos para Argentina-Italia
+            flightsData.argentina = generateFlightsForRoute('Buenos Aires (EZE)', 'Roma (FCO)', 750, 1400, departureDate, returnDate);
+        }
+
+        function generateFlightsForRoute(origin, destination, minPrice, maxPrice, departureDate, returnDate) {
+            const flights = [];
+            const numFlights = 5 + Math.floor(Math.random() * 6); // 5-10 vuelos por ruta
+            
+            for (let i = 0; i < numFlights; i++) {
+                const airline = airlines[Math.floor(Math.random() * airlines.length)];
+                const price = Math.floor(Math.random() * (maxPrice - minPrice + 1)) + minPrice;
+                const duration = 12 + Math.floor(Math.random() * 6); // 12-17 horas
+                
+                // Variar fechas +/- 3 días
+                const flightDepartureDate = new Date(departureDate);
+                flightDepartureDate.setDate(departureDate.getDate() + (Math.floor(Math.random() * 7) - 3));
+                
+                const flightReturnDate = new Date(returnDate);
+                flightReturnDate.setDate(returnDate.getDate() + (Math.floor(Math.random() * 7) - 3));
+                
+                flights.push({
+                    id: `${origin}-${destination}-${i}`,
+                    origin,
+                    destination,
+                    airline,
+                    price,
+                    duration,
+                    departDate: flightDepartureDate,
+                    returnDate: flightReturnDate,
+                    stops: Math.floor(Math.random() * 3),
+                    timestamp: new Date()
+                });
+            }
+            
+            // Ordenar por precio
+            return flights.sort((a, b) => a.price - b.price);
+        }
+
+        function displayResults() {
+            displayRouteResults('chile', domElements.chileResults);
+            displayRouteResults('uruguay', domElements.uruguayResults);
+            displayRouteResults('argentina', domElements.argentinaResults);
+            displayBestDeals();
+            updatePriceChart();
+            updateBestPrices();
+        }
+
+        function displayRouteResults(route, container) {
+            const flights = flightsData[route];
+            container.innerHTML = '';
+            
+            if (flights.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-4">No se encontraron vuelos</p>';
+                return;
+            }
+            
+            flights.slice(0, 3).forEach(flight => {
+                container.appendChild(createFlightCard(flight));
+            });
+            
+            if (flights.length > 3) {
+                const moreText = document.createElement('p');
+                moreText.className = 'text-center text-sm text-blue-600 mt-2';
+                moreText.textContent = `+${flights.length - 3} más opciones disponibles`;
+                container.appendChild(moreText);
+            }
+        }
+
+        function createFlightCard(flight) {
+            const card = document.createElement('div');
+            card.className = 'flight-card bg-white rounded-md border border-gray-200 mb-3 p-4';
+            
+            const airlineHeader = document.createElement('div');
+            airlineHeader.className = 'flex justify-between items-center mb-2';
+            airlineHeader.innerHTML = `
+                <div class="flex items-center">
+                    <div class="w-8 h-8 rounded-full mr-2" style="background-color: ${flight.airline.color}"></div>
+                    <span class="font-medium">${flight.airline.name}</span>
+                </div>
+                <span class="text-lg font-bold text-blue-600">$${flight.price} USD</span>
+            `;
+            
+            const routeInfo = document.createElement('div');
+            routeInfo.className = 'mb-2';
+            routeInfo.innerHTML = `
+                <p class="text-sm text-gray-700">
+                    <span class="font-medium">${flight.origin}</span> → 
+                    <span class="font-medium">${flight.destination}</span>
+                </p>
+                <p class="text-xs text-gray-500">Duración: ${flight.duration}h • ${flight.stops} escala${flight.stops !== 1 ? 's' : ''}</p>
+            `;
+            
+            const dateInfo = document.createElement('div');
+            dateInfo.className = 'flex justify-between text-sm';
+            dateInfo.innerHTML = `
+                <div>
+                    <p class="text-gray-600">Ida</p>
+                    <p>${formatDate(flight.departDate)}</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-gray-600">Regreso</p>
+                    <p>${formatDate(flight.returnDate)}</p>
+                </div>
+            `;
+            
+            const selectBtn = document.createElement('button');
+            selectBtn.className = 'mt-3 w-full py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 text-sm font-medium rounded';
+            selectBtn.textContent = 'Ver detalles';
+            selectBtn.addEventListener('click', () => alert(`Detalles del vuelo:\n${flight.airline.name}\n${flight.origin} → ${flight.destination}\nPrecio: $${flight.price} USD`));
+            
+            card.appendChild(airlineHeader);
+            card.appendChild(routeInfo);
+            card.appendChild(dateInfo);
+            card.appendChild(selectBtn);
+            
+            return card;
+        }
+
+        function displayBestDeals() {
+            domElements.bestDeals.innerHTML = '';
+            
+            Object.entries(bestPrices).forEach(([route, flight]) => {
+                if (!flight) return;
+                
+                const dealCard = document.createElement('div');
+                dealCard.className = 'flight-card bg-white rounded-lg shadow-md overflow-hidden';
+                
+                const dealHeader = document.createElement('div');
+                dealHeader.className = 'bg-blue-600 text-white p-4';
+                dealHeader.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-semibold">${route === 'chile' ? 'Chile' : route === 'uruguay' ? 'Uruguay' : 'Argentina'} → Italia</h3>
+                        <span class="text-xs bg-blue-700 px-2 py-1 rounded-full">MEJOR PRECIO</span>
+                    </div>
+                `;
+                
+                const dealBody = document.createElement('div');
+                dealBody.className = 'p-4';
+                dealBody.innerHTML = `
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="flex items-center">
+                            <div class="w-10 h-10 rounded-full mr-3" style="background-color: ${flight.airline.color}"></div>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-2xl font-bold text-blue-600">$${flight.price} USD</p>
+                            <p class="text-xs text-gray-500">${flight.airline.name}</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                            <p class="text-gray-500">Salida</p>
+                            <p>${formatDate(flight.departDate)}</p>
+                        </div>
+                        <div>
+                            <p class="text-gray-500">Llegada</p>
+                            <p>${formatDate(flight.returnDate)}</p>
+                        </div>
+                    </div>
+                    <button class="mt-4 w-full py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md">
+                        Reservar ahora
+                    </button>
+                `;
+                
+                dealCard.appendChild(dealHeader);
+                dealCard.appendChild(dealBody);
+                domElements.bestDeals.appendChild(dealCard);
+            });
+        }
+
+        function updatePriceChart() {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            
+            const routes = ['Chile', 'Uruguay', 'Argentina'];
+            const prices = [
+                flightsData.chile.length > 0 ? flightsData.chile[0].price : 0,
+                flightsData.uruguay.length > 0 ? flightsData.uruguay[0].price : 0,
+                flightsData.argentina.length > 0 ? flightsData.argentina[0].price : 0
+            ];
+            
+            if (priceChart) {
+                priceChart.destroy();
+            }
+            
+            priceChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: routes,
+                    datasets: [{
+                        label: 'Mejor precio (USD)',
+                        data: prices,
+                        backgroundColor: [
+                            'rgba(59, 130, 246, 0.7)',
+                            'rgba(16, 185, 129, 0.7)',
+                            'rgba(245, 158, 11, 0.7)'
+                        ],
+                        borderColor: [
+                            'rgba(59, 130, 246, 1)',
+                            'rgba(16, 185, 129, 1)',
+                            'rgba(245, 158, 11, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'Precio (USD)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateBestPrices() {
+            Object.keys(bestPrices).forEach(route => {
+                if (flightsData[route].length > 0) {
+                    const currentBestPrice = bestPrices[route] ? bestPrices[route].price : Infinity;
+                    const newBestFlight = flightsData[route][0];
+                    
+                    if (newBestFlight.price < currentBestPrice) {
+                        // Hay un nuevo mejor precio
+                        if (bestPrices[route] !== null) {
+                            // Solo notificar si no es la primera vez
+                            addNotification(
+                                '¡Nuevo mejor precio encontrado!',
+                                `${route === 'chile' ? 'Chile' : route === 'uruguay' ? 'Uruguay' : 'Argentina'} → Italia ahora desde $${newBestFlight.price} USD`,
+                                'price-drop'
+                            );
+                        }
+                        bestPrices[route] = newBestFlight;
+                    }
+                }
+            });
+        }
+
+        function checkForPriceUpdates() {
+            // Simular que estamos verificando actualizaciones de precios
+            Object.keys(flightsData).forEach(route => {
+                // 30% de probabilidad de que haya un cambio de precio
+                if (Math.random() < 0.3) {
+                    const priceChange = Math.floor(Math.random() * 100) - 30; // Cambio entre -30 y +70
+                    
+                    if (flightsData[route].length > 0) {
+                        const newPrice = Math.max(400, flightsData[route][0].price + priceChange);
+                        
+                        if (newPrice !== flightsData[route][0].price) {
+                            flightsData[route][0].price = newPrice;
+                            flightsData[route][0].timestamp = new Date();
+                            
+                            // Reordenar por precio
+                            flightsData[route].sort((a, b) => a.price - b.price);
+                            
+                            // Actualizar la interfaz si es visible
+                            if (!domElements.loading.classList.contains('hidden')) {
+                                displayResults();
+                            }
+                            
+                            // Verificar si es un nuevo mejor precio
+                            updateBestPrices();
+                        }
+                    }
+                }
+            });
+        }
+
+        function addNotification(title, message, type) {
+            const notification = {
+                id: Date.now(),
+                title,
+                message,
+                type,
+                timestamp: new Date(),
+                read: false
+            };
+            
+            notifications.unshift(notification);
+            updateNotificationUI();
+        }
+
+        function updateNotificationUI() {
+            const unreadCount = notifications.filter(n => !n.read).length;
+            
+            if (unreadCount > 0) {
+                domElements.notificationCount.textContent = unreadCount;
+                domElements.notificationCount.classList.remove('hidden');
+                
+                // Animar el icono de notificación para llamar la atención
+                domElements.notificationBtn.classList.add('pulse-animation');
+                setTimeout(() => {
+                    domElements.notificationBtn.classList.remove('pulse-animation');
+                }, 3000);
+            } else {
+                domElements.notificationCount.classList.add('hidden');
+            }
+            
+            // Actualizar lista de notificaciones
+            domElements.notificationList.innerHTML = '';
+            
+            notifications.slice(0, 5).forEach(notification => {
+                const notifItem = document.createElement('div');
+                notifItem.className = `p-3 border-b hover:bg-gray-50 cursor-pointer ${notification.read ? 'bg-white' : 'bg-blue-50'}`;
+                notifItem.innerHTML = `
+                    <div class="flex justify-between">
+                        <p class="font-medium ${notification.read ? 'text-gray-700' : 'text-blue-700'}">${notification.title}</p>
+                        <p class="text-xs text-gray-500">${formatTimeAgo(notification.timestamp)}</p>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1">${notification.message}</p>
+                `;
+                
+                notifItem.addEventListener('click', () => {
+                    notification.read = true;
+                    updateNotificationUI();
+                    
+                    // Mostrar detalles de la notificación
+                    if (notification.type === 'price-drop') {
+                        alert(`${notification.title}\n\n${notification.message}`);
+                    }
+                });
+                
+                domElements.notificationList.appendChild(notifItem);
+            });
+            
+            if (notifications.length === 0) {
+                const emptyMsg = document.createElement('div');
+                emptyMsg.className = 'p-3 text-center text-gray-500';
+                emptyMsg.textContent = 'No hay notificaciones';
+                domElements.notificationList.appendChild(emptyMsg);
+            } else if (notifications.length > 5) {
+                const moreMsg = document.createElement('div');
+                moreMsg.className = 'p-2 text-center text-sm text-blue-600 border-t';
+                moreMsg.textContent = `Ver todas (${notifications.length})`;
+                domElements.notificationList.appendChild(moreMsg);
+            }
+        }
+
+        function toggleNotifications() {
+            domElements.notificationDropdown.classList.toggle('hidden');
+            
+            // Marcar todas como leídas al abrir
+            if (!domElements.notificationDropdown.classList.contains('hidden')) {
+                notifications.forEach(n => n.read = true);
+                updateNotificationUI();
+            }
+        }
+
+        function formatDate(date) {
+            return date.toLocaleDateString('es-ES', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric'
+            });
+        }
+
+        function formatTimeAgo(date) {
+            const seconds = Math.floor((new Date() - date) / 1000);
+            
+            if (seconds < 60) return 'hace unos segundos';
+            if (seconds < 3600) return `hace ${Math.floor(seconds / 60)} min`;
+            if (seconds < 86400) return `hace ${Math.floor(seconds / 3600)} h`;
+            return `hace ${Math.floor(seconds / 86400)} días`;
+        }
+    </script>
+</body>
+</html>
+
